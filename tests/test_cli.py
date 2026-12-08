@@ -21,7 +21,7 @@ ENV = dict(os.environ, TERM="dumb", INPUTRC="/dev/null", NO_COLOR="1")
 
 
 @contextlib.contextmanager
-def mock_daemon(command, expected):
+def mock_daemon(command, expected, explanation=""):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind("\0gogo.dale." + str(os.geteuid()))
         listener.listen(1)
@@ -37,7 +37,7 @@ def mock_daemon(command, expected):
                         request = reader.readline()
                     if request != expected:
                         raise AssertionError((request, expected))
-                    reply = json.dumps(dict(type="command", command=command, explanation=""))
+                    reply = json.dumps(dict(type="command", command=command, explanation=explanation), ensure_ascii=False)
                     conn.sendall(b"OK\n" + reply.encode("utf-8"))
             except Exception as exc:
                 errors.append(exc)
@@ -110,6 +110,13 @@ class ClientTests(unittest.TestCase):
             result = subprocess.run([BIN, "test"], capture_output=True,
                                     check=True, env=ENV)
         self.assertEqual(result.stdout, b"Shell command: printf EXECUTED\nEXECUTED")
+
+    def test_literal_utf8(self):
+        command = "printf 'Привет 😀'"
+        with mock_daemon(command, b"ASK test\n", "Muestra свободное место на дисках"):
+            result = subprocess.run([BIN, "test"], capture_output=True,
+                                    check=True, env=ENV)
+        self.assertEqual(result.stdout, ("Shell command: " + command + "\nПривет 😀").encode("utf-8"))
 
     def test_unknown_option(self):
         result = subprocess.run([BIN, "--unknown", "test"], capture_output=True, env=ENV)

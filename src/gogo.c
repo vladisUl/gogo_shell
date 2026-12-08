@@ -14,6 +14,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <time.h>
 #include <limits.h>
 #include <json-c/json.h>
@@ -283,13 +284,49 @@ static int edit_command(const char *cmd) {
     execl("/bin/bash","bash","-c",p,(char*)NULL);
     perror("bash");free(edited);return 127;
 }
+/* Work around json-c 0.18 rejecting literal UTF-8 in strict mode.
+ * Preserve the exact Unicode text using JSON escapes; reject malformed UTF-8. */
+static char *json_ascii(const char *src) {
+    size_t n=strlen(src);
+    char *out=malloc(n*3+1),*w=out;
+    if(!out)return NULL;
+    int quoted=0,escaped=0;
+    for(size_t i=0;i<n;){
+        unsigned char b=(unsigned char)src[i++];
+        if(b<0x80){
+            *w++=(char)b;
+            if(escaped)escaped=0;
+            else if(quoted&&b=='\\')escaped=1;
+            else if(b=='"')quoted=!quoted;
+            continue;
+        }
+        if(!quoted||escaped)goto fail;
+        unsigned count;uint32_t cp,min;
+        if(b>=0xc2&&b<=0xdf){count=1;cp=b&0x1f;min=0x80;}
+        else if(b>=0xe0&&b<=0xef){count=2;cp=b&0x0f;min=0x800;}
+        else if(b>=0xf0&&b<=0xf4){count=3;cp=b&7;min=0x10000;}
+        else goto fail;
+        if(count>n-i)goto fail;
+        while(count--){b=(unsigned char)src[i++];if((b&0xc0)!=0x80)goto fail;cp=(cp<<6)|(b&0x3f);}
+        if(cp<min||cp>0x10ffff||(cp>=0xd800&&cp<=0xdfff))goto fail;
+        if(cp<=0xffff)w+=sprintf(w,"\\u%04x",(unsigned)cp);
+        else {cp-=0x10000;w+=sprintf(w,"\\u%04x\\u%04x",(unsigned)(0xd800+(cp>>10)),(unsigned)(0xdc00+(cp&0x3ff)));}
+    }
+    *w=0;return out;
+fail:
+    free(out);return NULL;
+}
 static int run_reply(char *reply,int interactive) {
-    struct json_tokener *t=json_tokener_new();if(!t)return 1;
+    char *ascii=json_ascii(reply);
+    if(!ascii){fprintf(stderr,"Invalid JSON; nothing executed\n");return 2;}
+    struct json_tokener *t=json_tokener_new();if(!t){free(ascii);return 1;}
     json_tokener_set_flags(t,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
-    struct json_object *o=json_tokener_parse_ex(t,reply,(int)strlen(reply));
+    struct json_object *o=json_tokener_parse_ex(t,ascii,(int)strlen(ascii));
     int ok=json_tokener_get_error(t)==json_tokener_success;
     size_t end=json_tokener_get_parse_end(t);json_tokener_free(t);
-    if(!ok||!o||*trim(reply+end)||!json_object_is_type(o,json_type_object)||json_object_object_length(o)!=3){if(o)json_object_put(o);fprintf(stderr,"Invalid JSON; nothing executed\n");return 2;}
+    if(*trim(ascii+end))ok=0;
+    free(ascii);
+    if(!ok||!o||!json_object_is_type(o,json_type_object)||json_object_object_length(o)!=3){if(o)json_object_put(o);fprintf(stderr,"Invalid JSON; nothing executed\n");return 2;}
     const char *type=getstr(o,"type"),*cmd=getstr(o,"command"),*exp=getstr(o,"explanation");
     if(!type||!cmd||!exp){json_object_put(o);fprintf(stderr,"Invalid fields\n");return 2;}
     if((!strcmp(type,"refuse")||!strcmp(type,"unsure"))&&!*cmd){fprintf(stderr,"Dale: %s\n",exp);json_object_put(o);return 3;}
