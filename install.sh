@@ -41,6 +41,7 @@ for tool in cc make pkg-config curl sha256sum tar find realpath ldd; do
     command -v "$tool" >/dev/null || die "Missing prerequisite: $tool. See README."
 done
 pkg-config --atleast-version=0.15 json-c || die 'Install json-c development headers (>= 0.15).'
+pkg-config --exists readline || die 'Install GNU Readline development headers (libreadline-dev on Debian/Ubuntu).'
 [[ ! -e $root && ! -L $root ]] || die "Installation already exists at $root. Uninstall it first."
 [[ ! -e $link && ! -L $link ]] || die "Will not overwrite existing $link."
 
@@ -120,6 +121,7 @@ case ":$PATH:" in
        echo 'export PATH="$HOME/.local/bin:$PATH"' ;;
 esac
 echo 'Try: gogo start'
+echo '     gogo -c show free disk space'
 echo '     gogo --dry-run show free disk space'
 echo '     gogo stop'
-echo 'WARNING: without --dry-run, generated commands execute immediately.'
+echo 'Default mode executes immediately; use -c to review or --dry-run to display only.'

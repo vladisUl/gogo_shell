@@ -4,7 +4,7 @@
 
 A lightweight, fully local Linux shell assistant written in C that translates natural language into executable commands using an embedded language model.
 
-**GOGO is a command generator, not a sandbox or a verified system administrator.** By default it immediately executes the generated Bash command with your current permissions. A valid-looking command can be wrong or destructive. Start with `--dry-run`, use an ordinary user account, and do not give it untrusted instructions. In WSL, commands can also affect accessible Windows files.
+**GOGO is a command generator, not a sandbox or a verified system administrator.** By default it immediately executes the generated Bash command with your current permissions. A valid-looking command can be wrong or destructive. Use `-c` to review and edit or `--dry-run` to display without execution, use an ordinary user account, and do not give it untrusted instructions. In WSL, commands can also affect accessible Windows files.
 
 ## Quick start
 
@@ -14,7 +14,7 @@ On Ubuntu/Debian and Ubuntu in WSL, install prerequisites:
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential git curl ca-certificates pkg-config libjson-c-dev libgomp1
+sudo apt-get install -y build-essential git curl ca-certificates pkg-config libjson-c-dev libreadline-dev libgomp1
 ```
 
 Then install as your ordinary user:
@@ -43,6 +43,7 @@ The installer checks its SHA-256 and creates a symbolic link. Keep the original 
 ```sh
 gogo start
 gogo status
+gogo -c show free disk space
 gogo --dry-run show free disk space
 gogo show free disk space
 gogo show system uptime
@@ -65,7 +66,18 @@ Shell command: free -h
 | `gogo stop` | Unload the model and terminate the resident process |
 | `gogo --dry-run <request>` | Display the generated command without executing it |
 | `gogo <request>` | Display and immediately execute the generated command |
+| `gogo -c <request>` | Generate an editable command; Enter runs, Ctrl+C cancels |
+| `gogo --help`, `gogo -h` | Display help |
 | `gogo --version` | Display version |
+
+### Interactive command mode `-c`
+
+```text
+$ gogo -c show free disk space
+> df -h
+```
+
+GNU Readline pre-fills the generated command for editing. Enter executes the edited command; Ctrl+C or an empty line cancels. Parent-shell commands such as `cd`, `export`, `source` and `alias` are printed with `Copy this command into your shell:` instead of executed. This check runs after editing and recognizes ordinary literal command words; it is not a full Bash parser, can miss complex or indirect commands, and may conservatively print ambiguous commands for copying. Execution uses a child Bash and cannot change the parent shell environment or history. `-c` requires an interactive terminal. It is not a sandbox. Its separate model prompt retains the existing JSON contract.
 
 No automatic startup or systemd service. Every request is independent. The executable command runs in the caller's working directory, not the daemon's directory. It does not change the parent shell's working directory or environment.
 
@@ -82,7 +94,7 @@ gogo client -- local AF_UNIX socket --> gogo daemon
                                            +-- Dale 0.8B GGUF
             <-- generated JSON -----------+
     |
-    +-- display command, exec /bin/bash -c (unless --dry-run)
+    +-- display / edit / copy command, exec /bin/bash -c when requested
 ```
 
 Native C API, a single resident inference process, UID-checked local IPC, no TCP ports, no external inference server, no Python, no shell-script runtime wrapper. Bash is invoked only to execute a generated shell command. The model's system prompt and request format follow Dale Contract v2. The context and sampler are cleared between requests.
@@ -152,6 +164,6 @@ The script removes only the managed user installation and its own launcher. If y
 - `Makefile`: builds only GOGO; the installer supplies the pinned headers and shared libraries.
 - `install.sh`, `uninstall.sh`: installation only; neither is involved in runtime inference.
 
-Upstream dependencies: [llama.cpp b12810](https://github.com/ggml-org/llama.cpp/releases/tag/b12810) (MIT), [Dale 0.8B GGUF by Manuel García](https://huggingface.co/manuelgscom/dale-0.8b-GGUF) (Apache-2.0), and json-c (MIT). GOGO is an independent project. Model weights and prebuilt dependencies are not committed to this repository.
+Upstream dependencies: [llama.cpp b12810](https://github.com/ggml-org/llama.cpp/releases/tag/b12810) (MIT), [Dale 0.8B GGUF by Manuel García](https://huggingface.co/manuelgscom/dale-0.8b-GGUF) (Apache-2.0), json-c (MIT), and GNU Readline (system library). GOGO is an independent project. Model weights and prebuilt dependencies are not committed to this repository.
 
 GOGO source: MIT license. Upstream components retain their own licenses.
