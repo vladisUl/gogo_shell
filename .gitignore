@@ -1,0 +1,10 @@
+/build/
+/dependencies/
+/llama-src/
+*.gguf
+*.log
+*.o
+*.so
+*.so.*
+*.bak
+*.tar.gz
