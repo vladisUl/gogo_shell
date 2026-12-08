@@ -1,5 +1,7 @@
 # GOGO Shell
 
+**English** | [Русский](README_ru.md)
+
 A lightweight, fully local Linux shell assistant written in C that translates natural language into executable commands using an embedded language model.
 
 **GOGO is a command generator, not a sandbox or a verified system administrator.** By default it immediately executes the generated Bash command with your current permissions. A valid-looking command can be wrong or destructive. Start with `--dry-run`, use an ordinary user account, and do not give it untrusted instructions. In WSL, commands can also affect accessible Windows files.
