@@ -237,70 +237,7 @@ static int parent_shell_command(const char *p) {
             }else if(c=='\''||c=='"'){
                 if(!quote){quote=c;continue;}
                 if(quote==c){quote=0;continue;}
-            }else if(quote!='\''&&(c=='
-    struct json_tokener *t=json_tokener_new();if(!t)return 1;
-    json_tokener_set_flags(t,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
-    struct json_object *o=json_tokener_parse_ex(t,reply,(int)strlen(reply));
-    int ok=json_tokener_get_error(t)==json_tokener_success;
-    size_t end=json_tokener_get_parse_end(t);json_tokener_free(t);
-    if(!ok||!o||*trim(reply+end)||!json_object_is_type(o,json_type_object)||json_object_object_length(o)!=3){if(o)json_object_put(o);fprintf(stderr,"Invalid JSON; nothing executed\n");return 2;}
-    const char *type=getstr(o,"type"),*cmd=getstr(o,"command"),*exp=getstr(o,"explanation");
-    if(!type||!cmd||!exp){json_object_put(o);fprintf(stderr,"Invalid fields\n");return 2;}
-    if((!strcmp(type,"refuse")||!strcmp(type,"unsure"))&&!*cmd){fprintf(stderr,"Dale: %s\n",exp);json_object_put(o);return 3;}
-    if(strcmp(type,"command")||!*cmd||strpbrk(cmd,"\r\n")){json_object_put(o);fprintf(stderr,"Invalid command\n");return 2;}
-    if(interactive){int rc=edit_command(cmd);json_object_put(o);return rc;}
-    if(isatty(STDOUT_FILENO)&&!getenv("NO_COLOR"))
-        printf("\033[1;33mShell command: %s\033[0m\n",cmd);
-    else printf("Shell command: %s\n",cmd);
-    fflush(stdout);
-    if(dry){json_object_put(o);return 0;}
-    signal(SIGPIPE,SIG_DFL);
-    execl("/bin/bash","bash","-c",cmd,(char*)NULL);
-    perror("bash");json_object_put(o);return 127;
-}
-int main(int argc,char **argv) {
-    signal(SIGPIPE,SIG_IGN);
-    if(argc<2||(argc==2&&(!strcmp(argv[1],"--help")||!strcmp(argv[1],"-h")))){
-        puts("Usage: gogo start | stop | status | [--dry-run | -c] <request>\n"
-             "  start, stop, status  Manage the resident model\n"
-             "  <request>           Generate and execute immediately\n"
-             "  --dry-run <request> Generate and display without execution\n"
-             "  -c <request>        Edit generated command; Enter runs, Ctrl+C cancels\n"
-             "                      Parent-shell commands are displayed for copying\n"
-             "  -h, --help          Display this help\n"
-             "  --version           Display version");
-        return argc<2?2:0;
-    }
-    if(argc==2&&!strcmp(argv[1],"--version")){puts("GOGO 0.3.0 (native libllama b12810)");return 0;}
-    if(argc==2&&!strcmp(argv[1],"start"))return start();
-    int dry=argc>1&&!strcmp(argv[1],"--dry-run");
-    int interactive=argc>1&&!strcmp(argv[1],"-c");
-    if((dry||interactive)&&argc==2){fprintf(stderr,"Missing request\n");return 2;}
-    if(interactive&&(!isatty(STDIN_FILENO)||!isatty(STDOUT_FILENO))){
-        fprintf(stderr,"-c requires an interactive terminal; use --dry-run instead\n");return 2;
-    }
-    int stop=argc==2&&!strcmp(argv[1],"stop"),status=argc==2&&!strcmp(argv[1],"status");
-    int fd=connect_daemon();if(fd<0){fprintf(stderr,"Gogo is stopped. Run gogo start.\n");return 1;}
-    char msg[1024]="ASK ",reply[LIMIT]="",line[LIMIT];size_t used=4;
-    if(interactive)memcpy(msg,"GEN ",4);
-    if(stop||status)strcpy(msg,stop?"STOP\n":"STATUS\n");
-    else {
-        int space=0;
-        for(int i=(dry||interactive)?2:1;i<argc;i++){if(used>4)space=1;for(const unsigned char *p=(unsigned char*)argv[i];*p;p++){
-            if(isspace(*p)){space=1;continue;}
-            if(used+(space&&used>4?1:0)+1>1004){close(fd);fprintf(stderr,"Request exceeds 1000 bytes\n");return 2;}
-            if(space&&used>4)msg[used++]=' ';
-            space=0;msg[used++]=(char)*p;
-        }}
-        if(used==4){close(fd);return 2;}msg[used++]='\n';msg[used]=0;
-    }
-    if(send_all(fd,msg)||line_read(fd,line,sizeof line,150)){close(fd);fprintf(stderr,"Gogo connection failed\n");return 1;}
-    if(strcmp(line,"OK")){fprintf(stderr,"%s\n",line);close(fd);return 1;}
-    if(stop||status){close(fd);puts(stop?"Gogo stopped":"Gogo running");return 0;}
-    size_t n=0;for(;;){ssize_t k=read(fd,reply+n,sizeof reply-1-n);if(k<0&&errno==EINTR)continue;if(k<0){close(fd);return 1;}if(!k)break;n+=(size_t)k;if(n>=sizeof reply-1){close(fd);return 2;}}
-    close(fd);reply[n]=0;if(strlen(reply)!=n)return 2;return run_reply(reply,dry,interactive);
-}
-||c=='\x60'))dynamic=1;
+            }else if(quote!='\''&&(c=='$'||c=='\x60'))dynamic=1;
             if(n+1<sizeof word)word[n++]=(char)c;else large=1;
         }
         if(quote)return 1;
