@@ -149,6 +149,20 @@ gogo stop
 
 The script removes only the managed user installation and its own launcher. If you reused an external model, the original is preserved. If the daemon is running, the script refuses to uninstall until it is stopped.
 
+## Updating an existing installation
+
+From the repository directory (stop the daemon if running):
+
+```sh
+gogo stop
+git pull --ff-only
+sudo apt-get install -y libreadline-dev
+./update.sh
+gogo start
+```
+
+The updater rebuilds and replaces only the executable in the managed user installation. It does not download the model or runtime libraries again. To test the client without the model, stop the daemon and run `python3 tests/test_cli.py ~/.local/bin/gogo` (optional tests; Python is not a runtime dependency).
+
 ## Troubleshooting
 
 - `gogo: command not found`: add `~/.local/bin` to PATH, or use `~/.local/bin/gogo` explicitly.
