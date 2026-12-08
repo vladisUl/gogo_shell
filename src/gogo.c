@@ -287,7 +287,7 @@ static int edit_command(const char *cmd) {
     execl("/bin/bash","bash","-c",p,(char*)NULL);
     perror("bash");free(edited);return 127;
 }
-static int run_reply(char *reply,int dry,int interactive) {
+static int run_reply(char *reply,int interactive) {
     struct json_tokener *t=json_tokener_new();if(!t)return 1;
     json_tokener_set_flags(t,JSON_TOKENER_STRICT|JSON_TOKENER_VALIDATE_UTF8);
     struct json_object *o=json_tokener_parse_ex(t,reply,(int)strlen(reply));
@@ -298,11 +298,11 @@ static int run_reply(char *reply,int dry,int interactive) {
     if(!type||!cmd||!exp){json_object_put(o);fprintf(stderr,"Invalid fields\n");return 2;}
     if((!strcmp(type,"refuse")||!strcmp(type,"unsure"))&&!*cmd){fprintf(stderr,"Dale: %s\n",exp);json_object_put(o);return 3;}
     if(strcmp(type,"command")||!*cmd||strpbrk(cmd,"\r\n")){json_object_put(o);fprintf(stderr,"Invalid command\n");return 2;}
+    if(interactive){int rc=edit_command(cmd);json_object_put(o);return rc;}
     if(isatty(STDOUT_FILENO)&&!getenv("NO_COLOR"))
         printf("\033[1;33mShell command: %s\033[0m\n",cmd);
     else printf("Shell command: %s\n",cmd);
     fflush(stdout);
-    if(dry){json_object_put(o);return 0;}
     signal(SIGPIPE,SIG_DFL);
     execl("/bin/bash","bash","-c",cmd,(char*)NULL);
     perror("bash");json_object_put(o);return 127;
@@ -310,20 +310,23 @@ static int run_reply(char *reply,int dry,int interactive) {
 int main(int argc,char **argv) {
     signal(SIGPIPE,SIG_IGN);
     if(argc<2||(argc==2&&(!strcmp(argv[1],"--help")||!strcmp(argv[1],"-h")))){
-        puts("Usage: gogo start | stop | status | [--dry-run] <request>");
+        puts("Usage: gogo start | stop | status | [-c] <request>");
         return argc<2?2:0;
     }
     if(argc==2&&!strcmp(argv[1],"--version")){puts("GOGO 0.2.0 (native libllama b12810)");return 0;}
     if(argc==2&&!strcmp(argv[1],"start"))return start();
-    int dry=argc>1&&!strcmp(argv[1],"--dry-run");
-    if(dry&&argc==2){fprintf(stderr,"Missing request\n");return 2;}
+    int interactive=!strcmp(argv[1],"-c");
+    if(!interactive&&argv[1][0]=='-'){fprintf(stderr,"Unknown option: %s\n",argv[1]);return 2;}
+    if(interactive&&argc==2){fprintf(stderr,"Missing request\n");return 2;}
+    if(interactive&&(!isatty(STDIN_FILENO)||!isatty(STDOUT_FILENO))){fprintf(stderr,"-c requires an interactive terminal\n");return 2;}
     int stop=argc==2&&!strcmp(argv[1],"stop"),status=argc==2&&!strcmp(argv[1],"status");
     int fd=connect_daemon();if(fd<0){fprintf(stderr,"Gogo is stopped. Run gogo start.\n");return 1;}
     char msg[1024]="ASK ",reply[LIMIT]="",line[LIMIT];size_t used=4;
+    if(interactive)memcpy(msg,"GEN ",4);
     if(stop||status)strcpy(msg,stop?"STOP\n":"STATUS\n");
     else {
         int space=0;
-        for(int i=dry?2:1;i<argc;i++){if(used>4)space=1;for(const unsigned char *p=(unsigned char*)argv[i];*p;p++){
+        for(int i=interactive?2:1;i<argc;i++){if(used>4)space=1;for(const unsigned char *p=(unsigned char*)argv[i];*p;p++){
             if(isspace(*p)){space=1;continue;}
             if(used+(space&&used>4?1:0)+1>1004){close(fd);fprintf(stderr,"Request exceeds 1000 bytes\n");return 2;}
             if(space&&used>4)msg[used++]=' ';
@@ -335,5 +338,5 @@ int main(int argc,char **argv) {
     if(strcmp(line,"OK")){fprintf(stderr,"%s\n",line);close(fd);return 1;}
     if(stop||status){close(fd);puts(stop?"Gogo stopped":"Gogo running");return 0;}
     size_t n=0;for(;;){ssize_t k=read(fd,reply+n,sizeof reply-1-n);if(k<0&&errno==EINTR)continue;if(k<0){close(fd);return 1;}if(!k)break;n+=(size_t)k;if(n>=sizeof reply-1){close(fd);return 2;}}
-    close(fd);reply[n]=0;if(strlen(reply)!=n)return 2;return run_reply(reply,dry);
+    close(fd);reply[n]=0;if(strlen(reply)!=n)return 2;return run_reply(reply,interactive);
 }

@@ -122,6 +122,5 @@ case ":$PATH:" in
 esac
 echo 'Try: gogo start'
 echo '     gogo -c show free disk space'
-echo '     gogo --dry-run show free disk space'
 echo '     gogo stop'
-echo 'Default mode executes immediately; use -c to review or --dry-run to display only.'
+echo 'Default mode executes immediately; use -c to review and edit before execution.'
