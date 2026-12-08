@@ -114,10 +114,48 @@ mv -T -- "$stage" "$root"
 stage=
 ln -s -- "$root/bin/gogo" "$link"
 
+add_bash_path() {
+    local file=$1
+    if [[ ( -e $file || -L $file ) && ! -f $file ]]; then
+        printf 'GOGO: Cannot update %s\n' "$file" >&2
+        return 1
+    fi
+    if [[ -f $file ]] && grep -Fqx '# GOGO: user-local executables' "$file"; then
+        return 0
+    fi
+    if ! printf '\n%s\n' '# GOGO: user-local executables' \
+        'case ":$PATH:" in' \
+        '    *":$HOME/.local/bin:"*) ;;' \
+        '    *) export PATH="$HOME/.local/bin:$PATH" ;;' \
+        'esac' >> "$file"; then
+        printf 'GOGO: Cannot update %s\n' "$file" >&2
+        return 1
+    fi
+    printf 'Configured PATH in %s\n' "$file"
+}
+configure_bash_path() {
+    local profile
+    for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+        [[ -f $profile && -r $profile ]] && break
+    done
+    add_bash_path "$HOME/.bashrc" || return 1
+    add_bash_path "$profile" || return 1
+}
+
 printf 'Installed: %s\n' "$link"
 case ":$PATH:" in
     *":$bin:"*) ;;
-    *) echo 'Add the launcher directory to PATH in your shell:'
+    *) login_shell=${SHELL:-/bin/bash}
+       if [[ ${login_shell##*/} == bash ]]; then
+           if configure_bash_path; then
+               echo "PATH configured for future Bash sessions."
+           else
+               echo "GOGO: Could not configure PATH completely; configure it manually." >&2
+           fi
+       else
+           echo "Configure PATH in your shell startup file if needed."
+       fi
+       echo 'For this shell session, run:'
        echo 'export PATH="$HOME/.local/bin:$PATH"' ;;
 esac
 echo 'Try: gogo start'

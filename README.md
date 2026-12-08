@@ -24,11 +24,10 @@ Then install as a regular user:
 ```sh
 git clone https://github.com/vladisUl/gogo_shell.git
 cd gogo_shell
-./install.sh
-export PATH="$HOME/.local/bin:$PATH"
+./install.sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-The PATH change applies to the current shell session. Add the command to your shell startup file if necessary. GOGO itself does not require root privileges. The installer does not overwrite an existing installation or an unrelated executable.
+If `~/.local/bin` is missing from PATH, the installer configures Bash startup files automatically. The `export` in the installation command activates PATH in the current shell immediately. GOGO itself does not require root privileges. The installer does not overwrite an existing installation or an unrelated executable.
 
 The total download size is about 550 MB: the Dale model (529 MB), one official binary archive for the target architecture (19 MB for ARM64 or 23 MB for x86-64), and the corresponding C header files. The archive and model are verified against their published SHA-256 checksums. Only the required shared libraries and model are retained; llama-cli and llama-server are not installed. An existing llama.cpp installation is not used.
 
