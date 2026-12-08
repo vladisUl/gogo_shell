@@ -105,11 +105,16 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(b"requires an interactive terminal", result.stderr)
 
-    def test_dry_run_unchanged(self):
-        with mock_daemon("printf NEVER_RUN", b"ASK test\n"):
-            result = subprocess.run([BIN, "--dry-run", "test"], capture_output=True,
+    def test_direct_execution(self):
+        with mock_daemon("printf EXECUTED", b"ASK test\n"):
+            result = subprocess.run([BIN, "test"], capture_output=True,
                                     check=True, env=ENV)
-        self.assertEqual(result.stdout, b"Shell command: printf NEVER_RUN\n")
+        self.assertEqual(result.stdout, b"Shell command: printf EXECUTED\nEXECUTED")
+
+    def test_unknown_option(self):
+        result = subprocess.run([BIN, "--unknown", "test"], capture_output=True, env=ENV)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"Unknown option", result.stderr)
 
     def test_enter_and_no_early_execution(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -25,10 +25,6 @@
 static const char system_prompt[] =
  "Turn the request into one bash command for the Linux system described in the first line of the user message.\n"
  "Reply with only JSON {\"type\":\"command|refuse|unsure\",\"command\":\"...\",\"explanation\":\"...\"}: \"command\" is \"\" unless type is command; \"explanation\" is one short sentence in the language of the request.";
-/* Keep Dale's trained JSON contract even in the interactive generation mode. */
-static const char command_prompt[] =
- "Generate one Bash command for the Linux system described in the first line of the user message. The user will review and may edit the command before running it.\n"
- "Reply with only JSON {\"type\":\"command|refuse|unsure\",\"command\":\"...\",\"explanation\":\"...\"}. For a clear request return type command, one single-line command and an empty explanation. If no command can be determined use unsure with an empty command and a short explanation.";
 static struct llm *engine;
 static volatile sig_atomic_t stopping;
 static void on_signal(int sig) { (void)sig; stopping=1; }
@@ -135,14 +131,14 @@ static void stop_model(void) {
     llm_unload(engine);
     engine=NULL;
 }
-static int infer(const char *request,char *reply,size_t cap,int interactive) {
+static int infer(const char *request,char *reply,size_t cap) {
     char ctx[4096],prompt[8192];
     context(ctx,sizeof ctx);
     int n=snprintf(prompt,sizeof prompt,
         "<|im_start|>system\n%s<|im_end|>\n"
         "<|im_start|>user\n%s\n%s<|im_end|>\n"
         "<|im_start|>assistant\n<think>\n\n</think>\n\n",
-        interactive?command_prompt:system_prompt,ctx,request);
+        system_prompt,ctx,request);
     if(n<0||(size_t)n>=sizeof prompt)return 1;
     return llm_generate(engine,prompt,200,reply,cap);
 }
@@ -172,7 +168,7 @@ static void daemon_loop(int listener,int ready) {
         if(!strcmp(request,"STATUS")){send_all(fd,"OK\n");close(fd);continue;}
         int interactive=!strncmp(request,"GEN ",4);
         if((!interactive&&strncmp(request,"ASK ",4))||!request[4]){send_all(fd,"ERR invalid request\n");close(fd);continue;}
-        int rc=infer(request+4,reply,sizeof reply,interactive);
+        int rc=infer(request+4,reply,sizeof reply);
         if(rc<0){send_all(fd,"ERR backend failed\n");close(fd);if(stopping)break;continue;}
         if(rc>0)send_all(fd,"ERR invalid response\n");
         else {send_all(fd,"OK\n");send_all(fd,reply);}
