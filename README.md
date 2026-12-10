@@ -10,7 +10,14 @@ Russian and English are supported.
 
 ## Quick start
 
-Target platforms: Linux ARM64 and x86-64. The installer uses the official llama.cpp b12810 CPU libraries for Ubuntu; compatibility with other Linux distributions depends on their glibc and system library versions.
+Target platforms: Linux ARM64 and x86-64. The installer uses the official llama.cpp b12810 CPU libraries for Ubuntu.
+
+| Architecture | Required glibc for standard installation |
+| --- | --- |
+| x86-64 | 2.35 or newer (Ubuntu 22.04 build) |
+| ARM64 | 2.39 or newer (Ubuntu 24.04 build) |
+
+These are conservative installer requirements based on the official build environments, not measured minimum ELF symbol versions. Other system libraries must also be compatible. Check your version with `getconf GNU_LIBC_VERSION`. The installer checks glibc before downloading anything.
 
 On Ubuntu/Debian, install the required dependencies:
 
@@ -29,9 +36,28 @@ cd gogo_shell
 
 If `~/.local/bin` is missing from PATH, the installer configures Bash startup files automatically. The `export` in the installation command activates PATH in the current shell immediately. GOGO itself does not require root privileges. The installer does not overwrite an existing installation or an unrelated executable.
 
-The total download size is about 550 MB: the Dale model (529 MB), one official binary archive for the target architecture (19 MB for ARM64 or 23 MB for x86-64), and the corresponding C header files. The archive and model are verified against their published SHA-256 checksums. Only the required shared libraries and model are retained; llama-cli and llama-server are not installed. An existing llama.cpp installation is not used.
+The total download size is about 550 MB: the Dale model (529 MB), one official binary archive for the target architecture (19 MB for ARM64 or 23 MB for x86-64), and the corresponding C header files. The archive and model are verified against their published SHA-256 checksums. Only the required shared libraries and model are retained; llama-cli and llama-server are not installed. An existing llama.cpp installation is not used by default.
 
 The installer verifies the model's SHA-256 checksum and creates a symbolic link. The original model file must remain accessible. You can also set `GOGO_MODEL=/absolute/path/to/model.gguf` when running `gogo start`. When overriding the model path at runtime, the checksum is not verified; a compatible Dale model must be used.
+
+### Installation on older Linux systems
+
+If your system does not meet the glibc requirement (for example, Debian 12 on ARM64), build llama.cpp **b12810** yourself on the target system. Use shared CPU libraries from that exact revision. GOGO does not provide separate legacy binaries. The following commands are a starting point for a native build; the local toolchain must support this llama.cpp version. Run them from the GOGO repository directory after installing the prerequisites above:
+
+```sh
+sudo apt-get install -y cmake
+git clone --depth 1 --branch b12810 https://github.com/ggml-org/llama.cpp.git "$HOME/llama-b12810-src"
+cmake -S "$HOME/llama-b12810-src" -B "$HOME/llama-b12810-src/build" \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+  -DGGML_BACKEND_DL=ON -DGGML_NATIVE=ON -DGGML_CPU_ALL_VARIANTS=OFF \
+  -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF \
+  -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+  -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=OFF
+cmake --build "$HOME/llama-b12810-src/build" --parallel 2
+GOGO_LLAMA_SRC="$HOME/llama-b12810-src" ./install.sh && export PATH="$HOME/.local/bin:$PATH"
+```
+
+The installer checks the source revision, copies the local shared libraries and headers, and skips the official binary archive and its glibc requirement. The Dale model is installed as usual. Local builds are the user's responsibility. Do not upgrade or replace system glibc manually.
 
 ## Usage
 
@@ -142,7 +168,7 @@ The script rebuilds and replaces only the executable in the standard user instal
 
 - `gogo: command not found`: add `~/.local/bin` to PATH or run `~/.local/bin/gogo` directly.
 - Startup failure: check `~/.local/share/gogo/gogo.log`.
-- Missing library or `GLIBC_*`/`GLIBCXX_*` version error: the official libraries require compatible system libraries. Use a newer compatible Linux distribution; do not replace the system glibc manually.
+- Missing library or `GLIBC_*`/`GLIBCXX_*` version error: the official libraries require compatible system libraries. Use a newer compatible Linux distribution or build llama.cpp as described above; do not replace the system glibc manually.
 - If the SHA-256 checksum does not match, installation stops. Do not disable this check.
 - If `gogo start` reports an existing instance, run `gogo status` and stop the old instance before restarting.
 
